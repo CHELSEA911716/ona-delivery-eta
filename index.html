@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ona · Nairobi delivery time estimator</title>
+<meta name="description" content="Ona predicts how long a Nairobi motorbike delivery takes from pickup to drop off, using a LightGBM model trained on 20,112 real Sendy orders.">
+<meta property="og:title" content="Ona · Nairobi delivery time estimator">
+<meta property="og:description" content="Machine learning on 20,112 real Sendy motorbike deliveries.">
+<meta name="theme-color" content="#0D1411">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preload" href="vendor/fonts/sora-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="styles.css?v=3">
+</head>
+<body>
+
+<header class="topbar">
+  <a class="logo" href="./" aria-label="Ona home">
+    <svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="16" fill="#C6F432"/><path d="M8 21c4-1 5-9 9-10s5 3 7 2" stroke="#0D1411" stroke-width="2.6" fill="none" stroke-linecap="round"/><circle cx="8" cy="21" r="2.4" fill="#0D1411"/><circle cx="24" cy="13" r="2.4" fill="#0D1411"/></svg>
+    <span>ona</span><em class="city-tag">Nairobi</em>
+  </a>
+  <div class="bar-right">
+    <button type="button" class="ghost-btn" id="openModel">How the model works</button>
+    <a class="ghost-btn" href="https://github.com/chelsea911716/ona-delivery-eta" target="_blank" rel="noopener">Code</a>
+  </div>
+</header>
+
+<main class="shell">
+  <form class="wizard" id="form" autocomplete="off" onsubmit="return false">
+    <div class="wz-top">
+      <div class="dots" aria-label="Steps">
+        <button type="button" class="dot" data-go="0" aria-label="Step 1, Route"></button>
+        <button type="button" class="dot" data-go="1" aria-label="Step 2, When"></button>
+        <button type="button" class="dot" data-go="2" aria-label="Step 3, Rider"></button>
+        <button type="button" class="dot" data-go="3" aria-label="Step 4, Review"></button>
+      </div>
+      <span class="wz-count" id="wzCount">Step 1 of 4</span>
+    </div>
+
+    <div class="wz-body">
+      <!-- 1 Route -->
+      <section class="pane" data-pane="0">
+        <h1>Where is the package going?</h1>
+        <p class="hint">Choose a pickup and a drop off anywhere in Nairobi, or drag the pins on the map.</p>
+        <div class="route-stack">
+          <span class="rs-line" aria-hidden="true"></span>
+          <div class="field rs-item"><label for="fromArea"><i class="rs-dot a"></i>Pickup</label><select id="fromArea"></select></div>
+          <div class="field rs-item"><label for="toArea"><i class="rs-dot b"></i>Drop off</label><select id="toArea"></select></div>
+        </div>
+        <div class="dist-row"><span>Estimated road distance</span><strong id="distanceLabel">0 km</strong></div>
+        <p class="tiny note">Sendy's roads run about 1.47 times the straight line between two points, so Ona scales the map distance by that.</p>
+        <p class="warn" id="distanceWarn" hidden>Longer than 99% of the trips the model learned from (27 km). Treat this estimate as rough.</p>
+      </section>
+
+      <!-- 2 When -->
+      <section class="pane" data-pane="1" hidden>
+        <h1>When is the pickup?</h1>
+        <p class="hint">Time of day and the weather both shift how fast a rider gets across town.</p>
+        <div class="row2">
+          <div class="field"><label for="hour">Pickup time</label><select id="hour"></select></div>
+          <div class="field"><label for="weekday">Day</label>
+            <select id="weekday">
+              <option value="1">Monday</option><option value="2">Tuesday</option><option value="3">Wednesday</option>
+              <option value="4">Thursday</option><option value="5">Friday</option><option value="6">Saturday</option><option value="7">Sunday</option>
+            </select></div>
+        </div>
+        <div class="field">
+          <label for="temp">Temperature <output id="tempOut">23°C</output></label>
+          <input type="range" id="temp" min="12" max="32" step="0.5" value="23.5">
+          <div class="scale"><span>12°C cool morning</span><span>32°C hot afternoon</span></div>
+        </div>
+        <div class="field">
+          <span class="label">Quick picks</span>
+          <div class="pills" id="presets">
+            <button type="button" class="pill-btn" data-hour="8" data-temp="17">Early morning</button>
+            <button type="button" class="pill-btn" data-hour="13" data-temp="25">Lunch rush</button>
+            <button type="button" class="pill-btn" data-hour="17" data-temp="22">Evening</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3 Rider -->
+      <section class="pane" data-pane="2" hidden>
+        <h1>Who's the rider?</h1>
+        <p class="hint">Experience matters: together, these four numbers carry about a quarter of the model's weight.</p>
+        <div class="field">
+          <span class="label">Start from a profile</span>
+          <div class="pills" id="riderPresets">
+            <button type="button" class="pill-btn" data-o="150" data-d="300" data-r="13.6" data-n="25">New rider</button>
+            <button type="button" class="pill-btn" data-o="1209" data-d="872" data-r="14.05" data-n="158">Typical</button>
+            <button type="button" class="pill-btn" data-o="5000" data-d="2200" data-r="14.2" data-n="1200">Veteran</button>
+          </div>
+        </div>
+        <div class="field">
+          <label for="orders">Deliveries completed <output id="ordersOut">1,209</output></label>
+          <input type="range" id="orders" min="0" max="9000" step="25" value="1209">
+        </div>
+        <div class="field">
+          <label for="days">Time on Sendy <output id="daysOut">2.4 years</output></label>
+          <input type="range" id="days" min="90" max="3700" step="10" value="872">
+        </div>
+        <div class="field">
+          <label for="rating">Average rating <output id="ratingOut">14.1</output></label>
+          <input type="range" id="rating" min="10" max="15.2" step="0.05" value="14.05">
+          <div class="scale"><span>10</span><span>15.2 (highest in the data)</span></div>
+        </div>
+        <div class="field">
+          <label for="nratings">Ratings received <output id="nratingsOut">158</output></label>
+          <input type="range" id="nratings" min="0" max="2300" step="5" value="158">
+        </div>
+      </section>
+
+      <!-- 4 Review -->
+      <section class="pane" data-pane="3" hidden>
+        <h1>Your delivery</h1>
+        <p class="hint">Here's what goes into this estimate. Tap any line to change it.</p>
+        <ul class="summary" id="summary"></ul>
+        <div class="why">
+          <h2>Faster or slower than usual</h2>
+          <ul id="whyList"><li class="skeleton"></li><li class="skeleton"></li></ul>
+          <p class="tiny">Each line compares this trip with the same distance on a typical Sendy order (a Wednesday early afternoon, 23°C, a rider with about 1,200 deliveries).</p>
+        </div>
+        <button type="button" class="text-btn" id="reset">Start over</button>
+      </section>
+    </div>
+
+    <div class="wz-foot">
+      <button type="button" class="btn-sec" id="back">Back</button>
+      <button type="button" class="btn-pri" id="next">Continue</button>
+    </div>
+  </form>
+
+  <section class="map-area">
+    <div id="map" role="application" aria-label="Nairobi map. Drag the pickup and drop off pins to change the route."></div>
+    <aside class="trip" id="tracker" data-state="loading" aria-live="polite">
+      <div class="trip-top">
+        <span class="status-pill" id="statusPill"><i></i><span>Estimating</span></span>
+        <span class="trip-route" id="trackRoute">Nairobi</span>
+      </div>
+      <div class="trip-main">
+        <div class="trip-min"><span id="etaMin">--</span><small>min</small></div>
+        <div class="trip-when"><span class="k">Drop off around</span><strong id="etaClock">&nbsp;</strong></div>
+      </div>
+      <div class="trip-range">
+        <div class="tr-row"><span>Likely window</span><strong id="rangeText">-- to -- min</strong></div>
+        <div class="range-bar" aria-hidden="true"><span id="rangeFill"></span><i id="rangeMark"></i></div>
+        <p class="tiny" id="rangeNote">The middle half of similar trips.</p>
+      </div>
+      <p class="error" id="errorBox" hidden>Couldn't load the model. Check your connection, then refresh.</p>
+    </aside>
+  </section>
+</main>
+
+<div class="scrim" id="scrim" hidden></div>
+<aside class="drawer" id="how" aria-hidden="true" aria-labelledby="howTitle" role="dialog">
+  <div class="drawer-head">
+    <h2 id="howTitle">How the model works</h2>
+    <button type="button" class="close" id="closeModel" aria-label="Close">&times;</button>
+  </div>
+  <div class="drawer-body">
+    <p class="lead">Ona learned from real motorbike deliveries made on Sendy, a Nairobi logistics company. The data was released for Zindi's Sendy Logistics Challenge. A LightGBM model (gradient boosted decision trees) predicts the minutes from pickup to drop off. It trained on days 1 to 24 of the month and was tested on the last week, days 25 to 31, which it never saw. Everything runs in your browser.</p>
+    <div class="kpis">
+      <div><span id="sMae">7.8</span><small>minutes off, on average</small></div>
+      <div><span id="sBeat">33%</span><small>less error than guessing the average</small></div>
+      <div><span id="sRows">20,112</span><small>clean orders used</small></div>
+      <div><span id="sRemoved">1,089</span><small>impossible trips removed</small></div>
+    </div>
+    <h3>Against simpler methods</h3>
+    <p class="sub">Average error on the test week, in minutes.</p>
+    <div class="bars" id="compareBars"></div>
+    <h3>What moves the clock</h3>
+    <p class="sub">How much each input weighs in the model's decisions.</p>
+    <div class="bars" id="importanceBars"></div>
+    <h3>Pipeline</h3>
+    <ol class="pipe">
+      <li><b>Join</b> Merged 21,201 orders with 960 rider profiles.</li>
+      <li><b>Clean</b> Dropped trips under a minute or faster than 60 km/h.</li>
+      <li><b>Choose inputs</b> Kept only what's known at pickup. Rain and customer type were tested and dropped.</li>
+      <li><b>Split by day</b> Days 1 to 24 to learn, days 25 to 31 to test.</li>
+      <li><b>Tune</b> 30 rounds of settings, validated on days 19 to 24.</li>
+      <li><b>Ship</b> Trees exported to JSON, so no server is needed.</li>
+    </ol>
+    <div class="limits">
+      <h3>Honest limits</h3>
+      <p>Riders mark pickup and drop off by tapping in the app, so some times are logged late or early. That noise is why even the best model misses by several minutes and explains only about a third of the variation (R² 0.36). The data covers bikes in Nairobi only, distance on the map is an estimate, and weather was recorded every three hours. Treat Ona as a class project, not a promise.</p>
+    </div>
+    <p class="credit">Data: Sendy via Zindi (Sendy Logistics Challenge) · Map © OpenStreetMap contributors</p>
+  </div>
+</aside>
+
+<script src="vendor/leaflet/leaflet.js"></script>
+<script src="model/predict.js?v=3"></script>
+<script src="app.js?v=3"></script>
+</body>
+</html>
