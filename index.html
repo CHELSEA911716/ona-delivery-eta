@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ibadan delivery time estimator</title>
+<meta name="description" content="Estimate how long a delivery will take between areas in Ibadan, based on distance, vehicle, time of day and rain.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%230E5A43'/%3E%3Cpath d='M18 62h64' stroke='%23F4B400' stroke-width='9' stroke-dasharray='14 10' stroke-linecap='round'/%3E%3Ccircle cx='32' cy='38' r='9' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --paper:#F1F5F2;
+  --card:#FFFFFF;
+  --ink:#10231B;
+  --muted:#52645B;
+  --line:#D3DDD7;
+  --forest:#0E5A43;
+  --forest-dark:#0A4231;
+  --road:#F4B400;
+  --asphalt:#243029;
+  --wait:#B9C6BF;
+  --rain:#6C8FA8;
+  --display:"Bricolage Grotesque","Trebuchet MS",system-ui,sans-serif;
+  --body:"Figtree",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font:400 1rem/1.55 var(--body)}
+.wrap{max-width:1080px;margin:0 auto;padding:clamp(20px,4vw,48px) clamp(16px,4vw,32px) 64px}
+header h1{font:800 clamp(2rem,5.2vw,3.4rem)/1.04 var(--display);letter-spacing:-.02em;margin:0 0 12px;max-width:16ch}
+header p{margin:0;color:var(--muted);max-width:52ch;font-size:1.05rem}
+main{display:grid;gap:24px;margin-top:36px;grid-template-columns:1fr}
+@media(min-width:880px){main{grid-template-columns:minmax(0,5fr) minmax(0,6fr);align-items:start}}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:clamp(18px,3vw,28px)}
+.panel h2{font:700 1.25rem/1.2 var(--display);margin:0 0 18px}
+.field{margin-bottom:18px}
+.field:last-child{margin-bottom:0}
+label,.legend{display:block;font-weight:600;font-size:.95rem;margin-bottom:6px}
+select,input[type=number],input[type=datetime-local]{
+  width:100%;font:inherit;color:var(--ink);background:#fff;border:1.5px solid var(--line);
+  border-radius:8px;padding:11px 12px;min-height:46px}
+select:hover,input:hover{border-color:#aebcb4}
+:focus-visible{outline:3px solid var(--road);outline-offset:2px}
+.swap{display:flex;justify-content:flex-end;margin:-8px 0 8px}
+.linkbtn{background:none;border:0;color:var(--forest);font:600 .92rem var(--body);cursor:pointer;padding:6px 2px;text-decoration:underline;text-underline-offset:3px}
+.linkbtn:hover{color:var(--forest-dark)}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;border:0;padding:0;margin:0}
+.seg legend{padding:0}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg label{margin:0;text-align:center;border:1.5px solid var(--line);border-radius:8px;padding:10px 6px;cursor:pointer;font-weight:500;min-height:46px;display:flex;align-items:center;justify-content:center;line-height:1.2}
+.seg input:checked+label{background:var(--forest);border-color:var(--forest);color:#fff;font-weight:600}
+.seg input:focus-visible+label{outline:3px solid var(--road);outline-offset:2px}
+.row{display:flex;gap:10px;align-items:center}
+.row input[type=datetime-local]{flex:1}
+.row button{white-space:nowrap}
+.range{display:flex;align-items:center;gap:14px}
+.range input{flex:1;accent-color:var(--forest);min-height:30px}
+.range output{min-width:3.6rem;text-align:right;font-weight:600}
+.check{display:flex;align-items:center;gap:10px;font-weight:600;cursor:pointer;margin:0}
+.check input{width:22px;height:22px;accent-color:var(--forest)}
+.hint{color:var(--muted);font-size:.88rem;margin:6px 0 0}
+
+/* result */
+.result{background:var(--asphalt);color:#fff;border-color:var(--asphalt);position:relative;overflow:hidden}
+.result .tag{font-weight:600;color:#c7d3cc;font-size:.95rem}
+.big{display:flex;align-items:baseline;gap:10px;margin:6px 0 4px}
+.big .num{font:800 clamp(5rem,14vw,8.5rem)/.9 var(--display);letter-spacing:-.04em;color:var(--road);min-width:1ch}
+.big .unit{font:700 1.6rem var(--display)}
+.arrive{font-size:1.1rem;margin:0}
+.arrive strong{font-weight:600}
+.window{color:#c7d3cc;margin:2px 0 0}
+.road{margin:26px 0 14px;height:30px;display:flex;border-radius:6px;overflow:hidden;background:#33423a;position:relative}
+.road span{display:block;height:100%;transition:flex-basis .45s ease,width .45s ease;min-width:0}
+.road::after{content:"";position:absolute;left:0;right:0;top:50%;height:0;border-top:2px dashed rgba(255,255,255,.55);pointer-events:none}
+.seg-wait{background:var(--wait)}
+.seg-ride{background:var(--forest)}
+.seg-traffic{background:var(--road)}
+.seg-rain{background:var(--rain)}
+@media(prefers-reduced-motion:reduce){.road span{transition:none}}
+.breakdown{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.breakdown li{display:flex;align-items:center;gap:10px}
+.breakdown i{width:14px;height:14px;border-radius:4px;flex:none}
+.breakdown .name{flex:1}
+.breakdown .val{font-weight:600;font-variant-numeric:tabular-nums}
+.facts{margin:22px 0 0;padding-top:16px;border-top:1px solid rgba(255,255,255,.18);color:#c7d3cc;font-size:.95rem}
+.facts p{margin:0 0 4px}
+.facts strong{color:#fff;font-weight:600}
+.notice{background:#3a2f12;border:1px solid #7a6320;color:#ffe9a8;border-radius:8px;padding:12px 14px;margin:16px 0 0}
+
+/* how it works */
+.how{margin-top:24px}
+.how h2{font:700 1.25rem var(--display);margin:0 0 6px}
+.how h3{font:700 1.05rem var(--display);margin:22px 0 6px}
+.how p,.how li{max-width:70ch}
+.how ul{padding-left:1.2rem;margin:6px 0}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:#E5ECE8;border-radius:5px;padding:1px 6px;font-size:.9em}
+.tablewrap{overflow-x:auto;max-width:100%}
+table{border-collapse:collapse;min-width:420px;width:100%;max-width:640px}
+th,td{text-align:left;padding:8px 12px;border-bottom:1px solid var(--line)}
+th{font-weight:600;background:#E9EFEC}
+footer{margin-top:28px;color:var(--muted);font-size:.9rem}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>How long will the delivery take?</h1>
+    <p>Pick where the package starts and where it’s going in Ibadan. The estimate adjusts for your vehicle, the time of day and the weather.</p>
+  </header>
+
+  <main>
+    <section class="panel" aria-labelledby="trip-h">
+      <h2 id="trip-h">The trip</h2>
+
+      <div class="field">
+        <label for="from">Pickup</label>
+        <select id="from"></select>
+      </div>
+      <div class="swap"><button type="button" class="linkbtn" id="swap">Swap pickup and drop off</button></div>
+      <div class="field">
+        <label for="to">Drop off</label>
+        <select id="to"></select>
+      </div>
+
+      <div class="field">
+        <label for="manual">Know the road distance? Type it in (km)</label>
+        <input id="manual" type="number" inputmode="decimal" min="0.1" max="80" step="0.1" placeholder="Leave empty to use the places above">
+      </div>
+
+      <fieldset class="field seg" aria-describedby="veh-hint">
+        <legend class="legend">Vehicle</legend>
+        <input type="radio" name="veh" id="v-bike" value="bike" checked><label for="v-bike">Motorbike</label>
+        <input type="radio" name="veh" id="v-keke" value="keke"><label for="v-keke">Tricycle (keke)</label>
+        <input type="radio" name="veh" id="v-car" value="car"><label for="v-car">Car</label>
+      </fieldset>
+
+      <div class="field">
+        <label for="when">Leaving at</label>
+        <div class="row">
+          <input id="when" type="datetime-local">
+          <button type="button" class="linkbtn" id="now">Use now</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="wait">Wait at pickup</label>
+        <div class="range">
+          <input id="wait" type="range" min="0" max="30" step="1" value="5">
+          <output id="waitOut" for="wait">5 min</output>
+        </div>
+        <p class="hint">Time the rider spends collecting the package before setting off.</p>
+      </div>
+
+      <div class="field">
+        <label class="check"><input type="checkbox" id="rain"> It’s raining</label>
+      </div>
+    </section>
+
+    <section class="panel result" aria-labelledby="res-h" aria-live="polite">
+      <h2 id="res-h" class="tag" style="font:600 .95rem var(--body);margin:0">Estimated delivery time</h2>
+      <div class="big"><span class="num" id="num">--</span><span class="unit">min</span></div>
+      <p class="arrive" id="arrive">Choose a pickup and a different drop off.</p>
+      <p class="window" id="window"></p>
+
+      <div class="road" id="road" role="img" aria-label="Breakdown of the delivery time">
+        <span class="seg-wait" id="bWait" style="flex-basis:0"></span>
+        <span class="seg-ride" id="bRide" style="flex-basis:0"></span>
+        <span class="seg-traffic" id="bTraffic" style="flex-basis:0"></span>
+        <span class="seg-rain" id="bRain" style="flex-basis:0"></span>
+      </div>
+      <ul class="breakdown">
+        <li><i class="seg-wait"></i><span class="name">Waiting at pickup</span><span class="val" id="tWait">--</span></li>
+        <li><i class="seg-ride"></i><span class="name">Riding with clear roads</span><span class="val" id="tRide">--</span></li>
+        <li><i class="seg-traffic"></i><span class="name" id="trafficName">Traffic delay</span><span class="val" id="tTraffic">--</span></li>
+        <li><i class="seg-rain"></i><span class="name">Rain delay</span><span class="val" id="tRain">--</span></li>
+      </ul>
+
+      <div class="facts" id="facts"></div>
+      <div class="notice" id="notice" hidden></div>
+    </section>
+  </main>
+
+  <section class="panel how" aria-labelledby="how-h">
+    <h2 id="how-h">How the estimate works</h2>
+    <p>This tool uses a simple, transparent formula. It isn’t a machine learning model and wasn’t trained on delivery data, so treat the answer as a sensible guess, not a promise.</p>
+
+    <h3>The steps</h3>
+    <ul>
+      <li>Find the straight-line distance between the two places (the haversine formula on their coordinates).</li>
+      <li>Multiply by <code>1.35</code> to approximate road distance, because roads bend and detour. If you type a distance, that replaces this step.</li>
+      <li>Divide by the vehicle’s clear-road speed to get riding time.</li>
+      <li>Add a traffic delay: riding time × (traffic factor − 1), scaled down on weekends.</li>
+      <li>If it’s raining, add 25% of the riding and traffic time.</li>
+      <li>Add the wait at pickup. The total is the estimate, and the likely range is 15% below to 20% above it.</li>
+    </ul>
+
+    <h3>Assumptions</h3>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Vehicle</th><th>Clear-road speed</th></tr></thead>
+        <tbody>
+          <tr><td>Motorbike</td><td>30 km/h</td></tr>
+          <tr><td>Tricycle (keke)</td><td>22 km/h</td></tr>
+          <tr><td>Car</td><td>26 km/h</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p></p>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Time of day</th><th>Traffic factor</th></tr></thead>
+        <tbody>
+          <tr><td>Morning rush, 7:00 to 9:59</td><td>1.7</td></tr>
+          <tr><td>Evening rush, 16:00 to 19:59</td><td>1.8</td></tr>
+          <tr><td>Midday, 10:00 to 15:59</td><td>1.25 to 1.3</td></tr>
+          <tr><td>Early morning and evening</td><td>1.15 to 1.2</td></tr>
+          <tr><td>Late night, 22:00 to 5:59</td><td>1.0</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="hint">On Saturdays the delay part is 80% of the weekday value, and on Sundays 50%.</p>
+
+    <h3>Limits</h3>
+    <ul>
+      <li>The place coordinates are approximate points in each area, not exact addresses.</li>
+      <li>The tool doesn’t know about road works, accidents, market days or one-way streets.</li>
+      <li>The speeds and traffic factors are rules of thumb. You can improve them by timing real trips and changing the numbers in <code>index.html</code>.</li>
+    </ul>
+  </section>
+
+  <footer>A class project. Distances are estimates; always allow extra time for important deliveries.</footer>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  // Approximate centre points of areas in Ibadan.
+  var PLACES = [
+    { n: "University of Ibadan (UI)", lat: 7.4443, lng: 3.9003 },
+    { n: "Bodija",       lat: 7.4290, lng: 3.9140 },
+    { n: "Ojoo",         lat: 7.4570, lng: 3.9170 },
+    { n: "Mokola",       lat: 7.4021, lng: 3.8963 },
+    { n: "Agodi Gate",   lat: 7.4040, lng: 3.9040 },
+    { n: "Iwo Road",     lat: 7.4017, lng: 3.9396 },
+    { n: "Dugbe",        lat: 7.3897, lng: 3.8770 },
+    { n: "Ring Road",    lat: 7.3618, lng: 3.8836 },
+    { n: "Challenge",    lat: 7.3392, lng: 3.8798 },
+    { n: "Moniya",       lat: 7.5090, lng: 3.9310 }
+  ];
+
+  var SPEED = { bike: 30, keke: 22, car: 26 };   // km/h on clear roads
+  var ROAD_FACTOR = 1.35;                         // road distance / straight line
+  var RAIN_EXTRA = 0.25;                          // extra share of travel time in rain
+
+  var $ = function (id) { return document.getElementById(id); };
+  var from = $("from"), to = $("to"), manual = $("manual"), when = $("when"),
+      wait = $("wait"), rain = $("rain");
+
+  PLACES.forEach(function (p, i) {
+    from.add(new Option(p.n, i));
+    to.add(new Option(p.n, i));
+  });
+  from.value = 0;
+  to.value = 6;
+
+  function pad(n) { return (n < 10 ? "0" : "") + n; }
+  function setNow() {
+    var d = new Date();
+    when.value = d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) +
+                 "T" + pad(d.getHours()) + ":" + pad(d.getMinutes());
+  }
+
+  function haversine(a, b) {
+    var R = 6371, rad = Math.PI / 180;
+    var dLat = (b.lat - a.lat) * rad, dLng = (b.lng - a.lng) * rad;
+    var h = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+            Math.cos(a.lat * rad) * Math.cos(b.lat * rad) *
+            Math.sin(dLng / 2) * Math.sin(dLng / 2);
+    return 2 * R * Math.asin(Math.sqrt(h));
+  }
+
+  // [traffic factor, label] for an hour of the day
+  function traffic(h) {
+    if (h >= 7 && h < 10)  return [1.7,  "Traffic delay (morning rush)"];
+    if (h >= 16 && h < 20) return [1.8,  "Traffic delay (evening rush)"];
+    if (h >= 12 && h < 16) return [1.3,  "Traffic delay (afternoon)"];
+    if (h >= 10 && h < 12) return [1.25, "Traffic delay (late morning)"];
+    if (h === 6)           return [1.15, "Traffic delay (early morning)"];
+    if (h >= 20 && h < 22) return [1.2,  "Traffic delay (evening)"];
+    return [1.0, "Traffic delay (quiet roads)"];
+  }
+
+  function fmt(m) { return Math.round(m) + " min"; }
+  function clockTime(d) {
+    return d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  }
+
+  function showEmpty(msg) {
+    $("num").textContent = "--";
+    $("arrive").textContent = msg;
+    $("window").textContent = "";
+    ["tWait", "tRide", "tTraffic", "tRain"].forEach(function (id) { $(id).textContent = "--"; });
+    ["bWait", "bRide", "bTraffic", "bRain"].forEach(function (id) { $(id).style.flexBasis = "0"; });
+    $("facts").innerHTML = "";
+    $("notice").hidden = true;
+  }
+
+  function update() {
+    $("waitOut").textContent = wait.value + " min";
+
+    var a = PLACES[+from.value], b = PLACES[+to.value];
+    var typed = parseFloat(manual.value);
+    var straight = haversine(a, b);
+    var usingTyped = isFinite(typed) && typed > 0;
+    var roadKm = usingTyped ? typed : straight * ROAD_FACTOR;
+
+    if (!usingTyped && from.value === to.value) {
+      showEmpty("Choose a drop off that’s different from the pickup, or type a distance.");
+      return;
+    }
+
+    var veh = document.querySelector("input[name=veh]:checked").value;
+    var start = when.value ? new Date(when.value) : new Date();
+    if (isNaN(start.getTime())) start = new Date();
+
+    var tr = traffic(start.getHours());
+    var day = start.getDay();                       // 0 = Sunday
+    var dayScale = day === 0 ? 0.5 : day === 6 ? 0.8 : 1;
+
+    var waitMin = +wait.value;
+    var ride = roadKm / SPEED[veh] * 60;
+    var trafficExtra = ride * (tr[0] - 1) * dayScale;
+    var rainExtra = rain.checked ? (ride + trafficExtra) * RAIN_EXTRA : 0;
+    var total = waitMin + ride + trafficExtra + rainExtra;
+
+    var low = Math.round(total * 0.85), high = Math.round(total * 1.2);
+    var arrival = new Date(start.getTime() + total * 60000);
+
+    $("num").textContent = Math.round(total);
+    $("arrive").innerHTML = "Arrives around <strong>" + clockTime(arrival) + "</strong> if it leaves at " + clockTime(start) + ".";
+    $("window").textContent = "Likely between " + low + " and " + high + " minutes.";
+
+    $("tWait").textContent = fmt(waitMin);
+    $("tRide").textContent = fmt(ride);
+    $("tTraffic").textContent = "+" + fmt(trafficExtra);
+    $("tRain").textContent = "+" + fmt(rainExtra);
+    $("trafficName").textContent = tr[1];
+
+    var parts = { bWait: waitMin, bRide: ride, bTraffic: trafficExtra, bRain: rainExtra };
+    Object.keys(parts).forEach(function (id) {
+      $(id).style.flexBasis = (total > 0 ? parts[id] / total * 100 : 0) + "%";
+    });
+
+    var how = usingTyped
+      ? "You typed " + roadKm.toFixed(1) + " km."
+      : "Straight line " + straight.toFixed(1) + " km × " + ROAD_FACTOR + " road factor.";
+    $("facts").innerHTML =
+      "<p><strong>Road distance: " + roadKm.toFixed(1) + " km</strong></p><p>" + how + "</p>" +
+      "<p>Clear-road speed: " + SPEED[veh] + " km/h.</p>";
+
+    var n = $("notice");
+    if (roadKm > 40) {
+      n.textContent = "That’s a long trip for this tool. Real travel time will depend heavily on the route, so add a generous margin.";
+      n.hidden = false;
+    } else {
+      n.hidden = true;
+    }
+  }
+
+  $("swap").addEventListener("click", function () {
+    var t = from.value; from.value = to.value; to.value = t; update();
+  });
+  $("now").addEventListener("click", function () { setNow(); update(); });
+  ["change", "input"].forEach(function (ev) {
+    document.querySelectorAll("select,input").forEach(function (el) { el.addEventListener(ev, update); });
+  });
+
+  setNow();
+  update();
+})();
+</script>
+</body>
+</html>
